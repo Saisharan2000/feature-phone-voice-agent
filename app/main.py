@@ -58,7 +58,9 @@ async def relay(ws: WebSocket):
             msg = json.loads(await ws.receive_text())
             kind = msg.get("type")
             if kind == "setup":
-                st = CallState(msg.get("from", "unknown"))
+                # On an outbound "call me" call the person is the "to" side.
+                outbound = str(msg.get("direction", "")).startswith("outbound")
+                st = CallState(msg.get("to" if outbound else "from", "unknown"))
                 CALLS[msg.get("callSid", "local")] = st
                 log.info("call from %s at %s", st.caller, st.point)
             elif kind == "prompt" and st is not None:

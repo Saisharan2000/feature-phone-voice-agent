@@ -27,9 +27,11 @@ app/tools/sms.py      SMS summary (dry run by default)
 pip install -r requirements.txt
 cp .env.example .env
 python -m pytest -q
-uvicorn app.main:app --port 8000
+uvicorn app.main:app --port 8000 --env-file .env
 ```
 Expose port 8000 (for example with ngrok), set `PUBLIC_HOST`, and point the Twilio number's voice webhook to `https://<PUBLIC_HOST>/voice` (POST).
+
+To have Twilio ring your own phone instead of dialing in, set `CALL_ME_TO` in `.env`, check the settings with `python -m app.call_me --dry-run`, then run `python -m app.call_me`. No call is placed until you run it.
 
 ## Limits of this demo
 - A voice call does not carry the handset's GPS, so the demo uses a location saved for the caller's number. A telco location API would plug into `locate_caller`.

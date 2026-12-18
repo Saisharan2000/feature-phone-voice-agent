@@ -54,3 +54,28 @@ def test_adding_items_while_order_pending():
         talk(ws, "दूध मँगवाना है")
         out = talk(ws, "दाल भी मँगवाना है")
         assert "दाल" in out and "रद्द" not in out
+
+
+def test_call_me_needs_config_and_dry_run(monkeypatch):
+    from app.tools.outbound import call_me
+    for k in ("CALL_ME_TO", "PUBLIC_HOST", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"):
+        monkeypatch.delenv(k, raising=False)
+    assert call_me()["status"] == "missing"
+    monkeypatch.setenv("CALL_ME_TO", "+910000000000")
+    monkeypatch.setenv("PUBLIC_HOST", "x.ngrok-free.app")
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "ACtest")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t")
+    monkeypatch.setenv("TWILIO_FROM_NUMBER", "+10000000000")
+    r = call_me(dry_run=True)
+    assert r["status"] == "dry_run" and r["request"]["Url"] == "https://x.ngrok-free.app/voice"
+
+
+def test_outbound_setup_uses_to_number():
+    from fastapi.testclient import TestClient
+    from app.main import app, CALLS
+    with TestClient(app).websocket_connect("/relay") as ws:
+        ws.send_text(json.dumps({"type": "setup", "callSid": "OUT1", "from": "+10000000000",
+                                 "to": "+910000000001", "direction": "outbound-api"}))
+        ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "धन्यवाद", "last": True}))
+        ws.receive_text()
+    assert CALLS["OUT1"].caller == "+910000000001"
