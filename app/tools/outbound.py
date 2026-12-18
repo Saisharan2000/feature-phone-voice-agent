@@ -9,11 +9,15 @@ import httpx
 
 
 def call_me(dry_run: bool = False) -> dict:
-    to = os.getenv("CALL_ME_TO", "").strip()
+    return call_number(os.getenv("CALL_ME_TO", "").strip(), dry_run)
+
+
+def call_number(to: str, dry_run: bool = False) -> dict:
+    """Ring `to` from the Twilio number and run the /voice flow on answer."""
     host = os.getenv("PUBLIC_HOST", "").strip()
     sid, token = os.getenv("TWILIO_ACCOUNT_SID", ""), os.getenv("TWILIO_AUTH_TOKEN", "")
     frm = os.getenv("TWILIO_FROM_NUMBER", "")
-    missing = [k for k, v in {"CALL_ME_TO": to, "PUBLIC_HOST": host, "TWILIO_ACCOUNT_SID": sid,
+    missing = [k for k, v in {"to": to, "PUBLIC_HOST": host, "TWILIO_ACCOUNT_SID": sid,
                               "TWILIO_AUTH_TOKEN": token, "TWILIO_FROM_NUMBER": frm}.items() if not v]
     if missing:
         return {"status": "missing", "missing": missing}

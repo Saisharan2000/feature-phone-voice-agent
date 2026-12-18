@@ -88,3 +88,56 @@ def test_every_place_sms_fits_one_segment():
     for p in location.PLACES:
         body = location.directions_sms(p, 1000)
         assert len(body) <= 160 and body.isascii(), p.name_en
+
+
+def test_missed_call_normalise():
+    from app.tools.missed_call import normalise_in
+    assert normalise_in("+91 98765 43210") == "+919876543210"
+    assert normalise_in("09876543210") == "+919876543210"
+    assert normalise_in("9876543210") == "+919876543210"
+    assert normalise_in("+12025550100") is None and normalise_in("12345") is None
+
+
+def test_missed_call_endpoint(monkeypatch):
+    from app.tools import missed_call, outbound
+    missed_call.reset()
+    calls = []
+    monkeypatch.setattr(outbound, "call_number", lambda n, dry_run=False: calls.append(n) or
+                        {"status": "calling", "call_sid": "CAtest"})
+    monkeypatch.setenv("MISSED_CALL_SECRET", "s3cret")
+    monkeypatch.setenv("MISSED_CALL_ALLOWLIST", "+919876543210")
+    hdr = {"X-Missed-Call-Secret": "s3cret"}
+    assert client.post("/missed-call", json={"from": "9876543210"}).status_code == 403
+    assert client.post("/missed-call", json={"from": "9876543210"},
+                       headers={"X-Missed-Call-Secret": "wrong"}).status_code == 403
+    assert client.post("/missed-call", json={"from": "123"}, headers=hdr).status_code == 400
+    r = client.post("/missed-call", json={"from": "9123456789"}, headers=hdr)  # personal call, not listed
+    assert r.json()["status"] == "ignored" and calls == []
+    r = client.post("/missed-call", json={"from": "09876543210"}, headers=hdr)
+    assert r.status_code == 202 and calls == ["+919876543210"]
+    r = client.post("/missed-call", json={"from": "9876543210"}, headers=hdr)
+    assert r.status_code == 429 and r.json()["status"] == "cooldown" and len(calls) == 1
+    assert client.get("/calls").json()["missed_calls"][-1]["status"] == "cooldown"
+
+
+def test_missed_call_needs_secret_configured(monkeypatch):
+    monkeypatch.delenv("MISSED_CALL_SECRET", raising=False)
+    r = client.post("/missed-call", json={"from": "9876543210"}, headers={"X-Missed-Call-Secret": ""})
+    assert r.status_code == 403
+
+
+def test_missed_call_daily_cap(monkeypatch):
+    from app.tools import missed_call
+    missed_call.reset()
+    monkeypatch.setenv("MISSED_CALL_DAILY_CAP", "2")
+    assert missed_call.check_limits("+919000000001", now=1000) is None
+    assert missed_call.check_limits("+919000000002", now=1000) is None
+    assert missed_call.check_limits("+919000000003", now=1000) == "daily_cap"
+
+
+def test_allowlist_empty_means_nobody(monkeypatch):
+    from app.tools.missed_call import allowed
+    monkeypatch.delenv("MISSED_CALL_ALLOWLIST", raising=False)
+    assert not allowed("+919876543210")
+    monkeypatch.setenv("MISSED_CALL_ALLOWLIST", "098765 43210, +919000000000")
+    assert allowed("+919876543210") and not allowed("+919111111111")
