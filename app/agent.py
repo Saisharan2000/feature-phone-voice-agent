@@ -105,13 +105,25 @@ class RulesBrain:
         if kind == "sms":
             res = sms.send_sms(st.caller, body)
             st.log.append(("sms", res))
-            return "SMS भेज दिया। और कुछ मदद चाहिए?", False
+            return sms_line(res) + " और कुछ मदद चाहिए?", False
         order = orders.place_order(st.cart, st.point.lat, st.point.lon)
         st.log.append(("order", order))
-        sms.send_sms(st.caller, f"ऑर्डर {order['order_id']}: {st.cart.summary_hi()}। लगभग {order['eta_min']} मिनट में।")
+        res = sms.send_sms(st.caller, f"Order {order['order_id']}: {st.cart.summary_en()}. "
+                                      f"ETA ~{order['eta_min']} min. Cash on delivery.")
+        st.log.append(("sms", res))
         st.cart = orders.Cart()
         return (f"आपका ऑर्डर हो गया। ऑर्डर नंबर {' '.join(order['order_id'][2:])}। "
-                f"लगभग {order['eta_min']} मिनट में पहुँचेगा। SMS भी भेज दिया है। और कुछ?"), False
+                f"लगभग {order['eta_min']} मिनट में पहुँचेगा। {sms_line(res)} और कुछ?"), False
+
+
+def sms_line(res: dict) -> str:
+    """Say only what really happened to the SMS."""
+    status = res.get("status")
+    if status == "sent":
+        return "SMS भेज दिया।"
+    if status == "dry_run":
+        return "SMS का टेक्स्ट तैयार है, अभी डेमो मोड में भेजा नहीं गया।"
+    return "माफ़ कीजिए, SMS नहीं जा पाया।"
 
 
 GEMINI_SYSTEM = (

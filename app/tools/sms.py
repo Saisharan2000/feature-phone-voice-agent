@@ -17,4 +17,12 @@ def send_sms(to: str, body: str) -> dict:
     r = httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
                    data={"To": to, "From": os.environ["TWILIO_FROM_NUMBER"], "Body": body},
                    auth=(sid, token), timeout=10)
-    return {"status": "sent" if r.status_code < 300 else "error", "code": r.status_code}
+    if r.status_code < 300:
+        return {"status": "sent", "sid": r.json().get("sid")}
+    try:
+        err = r.json()
+    except ValueError:
+        err = {}
+    log.error("SMS failed %s: %s %s", r.status_code, err.get("code"), err.get("message"))
+    return {"status": "error", "code": r.status_code, "twilio_code": err.get("code"),
+            "message": err.get("message")}

@@ -24,9 +24,11 @@ def test_lookup_then_sms():
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1", "from": "+919000000000"}))
         out = talk(ws, "पास में दवा की दुकान कहाँ है")
         assert "शर्मा मेडिकल स्टोर" in out and "SMS" in out
+        assert "रास्ता" in out and "बाईं ओर" in out  # spoken, person-style directions
         out = talk(ws, "हाँ")
-        assert "भेज दिया" in out
-    assert sms.SENT and "Sharma Medical" in sms.SENT[-1]["body"]
+        assert "डेमो मोड" in out and "भेज दिया" not in out  # never claims a dry-run SMS was sent
+    body = sms.SENT[-1]["body"]
+    assert "Sharma Medical" in body and "2nd shop on left" in body and len(body) <= 160
 
 
 def test_order_with_keypad_confirm():
@@ -38,7 +40,7 @@ def test_order_with_keypad_confirm():
         ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))
         out = json.loads(ws.receive_text())["token"]
         assert "ऑर्डर हो गया" in out
-    assert "ऑर्डर FP" in sms.SENT[-1]["body"]
+    assert sms.SENT[-1]["body"].startswith("Order FP") and len(sms.SENT[-1]["body"]) <= 160
 
 
 def test_decline_cancels():
@@ -79,3 +81,10 @@ def test_outbound_setup_uses_to_number():
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "धन्यवाद", "last": True}))
         ws.receive_text()
     assert CALLS["OUT1"].caller == "+910000000001"
+
+
+def test_every_place_sms_fits_one_segment():
+    from app.tools import location
+    for p in location.PLACES:
+        body = location.directions_sms(p, 1000)
+        assert len(body) <= 160 and body.isascii(), p.name_en

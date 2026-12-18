@@ -39,6 +39,11 @@ class Cart:
         return ", ".join(parts) + f", कुल {self.total()} रुपये"
 
 
+    def summary_en(self) -> str:
+        parts = [f"{q}x {CATALOG[k][0]}" for k, q in self.items.items()]
+        return ", ".join(parts) + f", total Rs {self.total()}"
+
+
 def find_items(text: str):
     """Pick catalog items mentioned in an utterance."""
     found = []
